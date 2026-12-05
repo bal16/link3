@@ -1,6 +1,10 @@
-import { Prisma, PrismaClient } from '@prisma/client';
+import { PrismaPg } from '@prisma/adapter-pg';
+import { PrismaClient } from '../generated/prisma/client';
 
-class Repository extends PrismaClient<Prisma.PrismaClientOptions, string> {}
+const adapter = new PrismaPg({
+  connectionString: process.env.DATABASE_URL,
+});
 
-export const linkRepo = new Repository().link;
+export const prisma = new PrismaClient({ adapter });
+export const linkRepo = prisma.link;
 export type LinkRepo = typeof linkRepo;
