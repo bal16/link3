@@ -1,11 +1,11 @@
 import { Elysia } from 'elysia';
-import { swagger } from '@elysiajs/swagger';
+import { openapi } from '@elysiajs/openapi';
 import { controller } from '@/controller';
 import { BASE_URL } from '../const';
 
 const app = new Elysia()
   .use(
-    swagger({
+    openapi({
       documentation: {
         info: {
           title: 'Link3 API Spec',
@@ -26,10 +26,9 @@ const app = new Elysia()
         },
       },
       path: '/ui',
-      swaggerOptions: {},
-      scalarConfig: {
+      scalar: {
         defaultHttpClient: {
-          targetKey: 'js' as 'javascript',
+          targetKey: 'js',
           clientKey: 'axios',
         },
         layout: 'classic',

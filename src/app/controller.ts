@@ -1,11 +1,6 @@
 import { linkService } from '@/service';
 import { Elysia, NotFoundError, t } from 'elysia';
-import {
-  CreateLinkRequest,
-  CreateLinkResponse,
-  GetLinkResponse,
-  WebResponse,
-} from '@/model';
+import { CreateLinkRequest, CreateLinkResponse, GetLinkResponse, WebResponse } from '@/model';
 import { jwt } from '@elysiajs/jwt';
 
 const authHeadersSchema = t.Object({
@@ -57,9 +52,9 @@ export const controller = new Elysia()
   )
   .post(
     '/links',
-    async ({ jwt, error, body, headers }) => {
+    async ({ jwt, status, body, headers }) => {
       if (!(await verifyBearerJwt(headers.authorization, jwt))) {
-        return error(401, {
+        return status(401, {
           errors: true,
           message: 'Unauthorized',
         });
@@ -156,9 +151,9 @@ export const controller = new Elysia()
   )
   .delete(
     '/links/:id',
-    async ({ jwt, error, params, headers }) => {
+    async ({ jwt, status, params, headers }) => {
       if (!(await verifyBearerJwt(headers.authorization, jwt))) {
-        return error(401, {
+        return status(401, {
           errors: true,
           message: 'Unauthorized',
         });
@@ -276,8 +271,7 @@ export const controller = new Elysia()
     }
     if (code === 'VALIDATION') {
       res.data = error.all.map((err) => {
-        if (typeof err.summary != 'undefined')
-          return { summary: err.summary, detail: err.schema };
+        if (typeof err.summary != 'undefined') return { summary: err.summary, detail: err.schema };
       });
       res.message = `${error.code} ERROR`;
       return res;
