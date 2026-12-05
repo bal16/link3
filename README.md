@@ -34,15 +34,15 @@ Most URL shortener services either lock API access behind paid tiers, inject thi
 
 ## Tech Stack
 
-| Layer | Technology |
-| --- | --- |
-| Runtime & Package Manager | [Bun](https://bun.sh) (`bun@1.2.1`) |
-| Web Framework | [Elysia](https://elysiajs.com) |
-| Authentication | `@elysiajs/jwt` (Bearer JWT) |
-| API Documentation | `@elysiajs/swagger` (Scalar UI) |
-| ORM & Database | [Prisma 6](https://www.prisma.io) + PostgreSQL |
-| ID & Slug Generation | `nanoid` |
-| Code Quality | ESLint, Prettier, TypeScript |
+| Layer                     | Technology                                     |
+| ------------------------- | ---------------------------------------------- |
+| Runtime & Package Manager | [Bun](https://bun.sh) (`bun@1.2.1`)            |
+| Web Framework             | [Elysia](https://elysiajs.com)                 |
+| Authentication            | `@elysiajs/jwt` (Bearer JWT)                   |
+| API Documentation         | `@elysiajs/swagger` (Scalar UI)                |
+| ORM & Database            | [Prisma 6](https://www.prisma.io) + PostgreSQL |
+| ID & Slug Generation      | `nanoid`                                       |
+| Code Quality              | ESLint, Prettier, TypeScript                   |
 
 ## Project Structure
 
@@ -74,21 +74,26 @@ link3/
 ### Installation
 
 1. Clone the repository:
+
    ```bash
    git clone https://github.com/bal16/link3.git
    cd link3
    ```
 
 2. Install dependencies:
+
    ```bash
    bun install
    ```
 
 3. Configure environment variables:
+
    ```bash
    cp .env.example .env
    ```
+
    Fill in `.env` with your database and JWT settings:
+
    ```env
    DATABASE_URL=""   # Pooled PostgreSQL connection string
    DIRECT_URL=""     # Direct PostgreSQL connection string (for migrations)
@@ -119,14 +124,14 @@ The server listens on `http://localhost:3000` and redirects `/` to the interacti
 
 ## API Endpoints
 
-| Method | Endpoint | Auth | Description |
-| --- | --- | --- | --- |
-| `GET` | `/` | Public | Redirects to `/ui` |
-| `GET` | `/ui` | Public | Interactive Scalar OpenAPI documentation |
-| `POST` | `/links` | `Bearer <JWT>` | Create a short link (`source`, optional `slug`) |
-| `GET` | `/links` | Public | List links with `page`, `perpage`, and `search` query params |
-| `DELETE` | `/links/:id` | Public | Delete a link by `id` |
-| `GET` | `/:slug` | Public | Redirect (`302`) to the original `source` URL |
+| Method   | Endpoint     | Auth           | Description                                                  |
+| -------- | ------------ | -------------- | ------------------------------------------------------------ |
+| `GET`    | `/`          | Public         | Redirects to `/ui`                                           |
+| `GET`    | `/ui`        | Public         | Interactive Scalar OpenAPI documentation                     |
+| `POST`   | `/links`     | `Bearer <JWT>` | Create a short link (`source`, optional `slug`)              |
+| `GET`    | `/links`     | Public         | List links with `page`, `perpage`, and `search` query params |
+| `DELETE` | `/links/:id` | Public         | Delete a link by `id`                                        |
+| `GET`    | `/:slug`     | Public         | Redirect (`302`) to the original `source` URL                |
 
 ### Example: Create a Short Link
 
@@ -142,12 +147,12 @@ curl -X POST http://localhost:3000/links \
 
 ## Available Scripts
 
-| Script | Command | Description |
-| --- | --- | --- |
-| `dev` | `bun run dev` | Start dev server with `--watch` |
-| `start` | `bun run start` | Start production server |
-| `db:generate` | `bun run db:generate` | Generate Prisma Client |
-| `db:migrate` | `bun run db:migrate` | Run Prisma migrations (`migrate dev`) |
-| `db:studio` | `bun run db:studio` | Open Prisma Studio |
-| `lint` | `bun run lint` | Run ESLint with auto-fix |
-| `format` | `bun run format` | Format source files with Prettier |
+| Script        | Command               | Description                           |
+| ------------- | --------------------- | ------------------------------------- |
+| `dev`         | `bun run dev`         | Start dev server with `--watch`       |
+| `start`       | `bun run start`       | Start production server               |
+| `db:generate` | `bun run db:generate` | Generate Prisma Client                |
+| `db:migrate`  | `bun run db:migrate`  | Run Prisma migrations (`migrate dev`) |
+| `db:studio`   | `bun run db:studio`   | Open Prisma Studio                    |
+| `lint`        | `bun run lint`        | Run ESLint with auto-fix              |
+| `format`      | `bun run format`      | Format source files with Prettier     |

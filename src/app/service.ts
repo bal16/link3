@@ -1,12 +1,7 @@
 import { NotFoundError } from 'elysia';
 import { nanoid } from 'nanoid';
 import { LinkRepo, linkRepo } from '@/repository';
-import {
-  CreateLinkRequest,
-  CreateLinkResponse,
-  GetLinkResponse,
-  WebResponse,
-} from '@/model';
+import { CreateLinkRequest, CreateLinkResponse, GetLinkResponse, WebResponse } from '@/model';
 import { BASE_URL } from '../const';
 
 abstract class Service {
@@ -20,9 +15,7 @@ export class LinkService extends Service {
     super(linkRepo);
   }
 
-  async create(
-    data: CreateLinkRequest,
-  ): Promise<WebResponse<CreateLinkResponse>> {
+  async create(data: CreateLinkRequest): Promise<WebResponse<CreateLinkResponse>> {
     if (data.slug) {
       const count = await this.linkRepo.count({
         where: {
@@ -70,26 +63,24 @@ export class LinkService extends Service {
     return link.source;
   }
 
-  async list(
-    page = 1,
-    take = 5,
-    search?: string,
-  ): Promise<WebResponse<GetLinkResponse>> {
+  async list(page = 1, take = 5, search?: string): Promise<WebResponse<GetLinkResponse>> {
     const skip = (page - 1) * take;
-    const where = search ? {
-      OR: [
-        {
-          source: {
-            contains: search,
-          },
-        },
-        {
-          slug: {
-            contains: search,
-          },
-        },
-      ],
-    } : {};
+    const where = search
+      ? {
+          OR: [
+            {
+              source: {
+                contains: search,
+              },
+            },
+            {
+              slug: {
+                contains: search,
+              },
+            },
+          ],
+        }
+      : {};
     const storedLinks = await this.linkRepo!.findMany({
       where,
       skip,
