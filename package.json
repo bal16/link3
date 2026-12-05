@@ -16,7 +16,8 @@
     "test:e2e": "LOG_LEVEL=debug bun test e2e",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
-    "db:studio": "prisma studio"
+    "db:studio": "prisma studio",
+    "postinstall": "prisma generate"
   },
   "dependencies": {
     "@elysiajs/jwt": "^1.4.2",
