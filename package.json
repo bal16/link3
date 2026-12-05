@@ -1,36 +1,40 @@
 {
   "name": "link3",
   "version": "1.0.50",
-  "packageManager": "bun@1.2.1",
   "type": "module",
+  "module": "src/index.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "start": "bun run src/index.ts",
     "dev": "bun run --watch src/index.ts",
-    "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
-    "lint": "eslint \"{src,apps,libs,test}/**/*.ts\" --fix",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
+    "lint": "oxlint",
+    "lint:fix": "oxlint --fix",
+    "typecheck": "tsc --noEmit",
+    "check": "bun run lint && bun run format:check && bun run typecheck",
     "test:e2e": "LOG_LEVEL=debug bun test e2e",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:studio": "prisma studio"
   },
   "dependencies": {
-    "@elysiajs/jwt": "^1.2.0",
-    "@elysiajs/swagger": "^1.2.0",
-    "@prisma/client": "^6.2.1",
-    "elysia": "latest",
-    "nanoid": "3.x.x"
+    "@elysiajs/jwt": "^1.4.2",
+    "@elysiajs/openapi": "^1.4.17",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "elysia": "^1.4.32",
+    "nanoid": "^6.0.2",
+    "pg": "^8.23.1"
   },
   "devDependencies": {
-    "@eslint/js": "^9.18.0",
-    "bun-types": "latest",
-    "eslint": "^9.18.0",
-    "eslint-config-dicodingacademy": "^0.9.4",
-    "globals": "^15.14.0",
-    "prettier": "^3.4.2",
-    "prettier-plugin-prisma": "^5.0.0",
-    "prisma": "^6.2.1",
-    "typescript-eslint": "^8.19.1"
+    "@types/bun": "^1.4.5",
+    "@types/pg": "^8.23.1",
+    "dotenv": "^18.0.10",
+    "oxfmt": "^0.81.0",
+    "oxlint": "^1.96.0",
+    "prisma": "7.10.1",
+    "typescript": "^7.0.2"
   },
-  "module": "src/index.js"
+  "packageManager": "bun@1.4.4"
 }
