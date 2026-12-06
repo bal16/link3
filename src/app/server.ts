@@ -3,6 +3,7 @@ import { openapi } from '@elysiajs/openapi';
 import { createAuthController } from '@/auth.controller';
 import { type AuthService } from '@/auth.service';
 import { createController } from '@/controller';
+import { formatErrorResponse } from '@/http';
 import { type LinkService } from '@/service';
 import { BASE_URL } from '../const';
 
@@ -44,21 +45,7 @@ export function createApp(deps?: { linkService?: LinkService; authService?: Auth
     )
     .use(createAuthController(deps?.authService))
     .use(createController({ linkService: deps?.linkService, authService: deps?.authService }))
-    .onError(({ code, error }) => {
-      const res = {
-        errors: true,
-        message: 'Unhandled error',
-        data: null,
-      };
-      if (code === 'NOT_FOUND') {
-        res.message = error.message;
-        return res;
-      }
-      if (code === 401) {
-        res.message = `${error.response}`;
-        return res;
-      }
-    });
+    .onError(({ code, error }) => formatErrorResponse(code, error, { handleValidation: false }));
 }
 
 const app = createApp();

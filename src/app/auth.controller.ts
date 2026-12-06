@@ -1,92 +1,82 @@
-import { Elysia, t } from 'elysia';
+import { Elysia, status, t } from 'elysia';
+import { type AuthService, authService } from '@/auth.service';
+import {
+  bearerAuthHeadersSchema,
+  errorResponseSchema,
+  formatErrorResponse,
+  getClientIp,
+  messageResponseSchema,
+  okResponseSchema,
+} from '@/http';
 import {
   CreateTokenRequest,
   CreateTokenResponse,
   RevokeAllTokensRequest,
   RevokeAllTokensResponse,
   TokenListItem,
-  type WebResponse,
 } from '@/model';
-import { type AuthService, authService } from '@/auth.service';
 import { InvalidTotpError, TotpNotConfiguredError } from '../lib/totp';
 
-export const bearerAuthHeadersSchema = t.Object({
-  authorization: t.Optional(
-    t.String({
-      example: 'Bearer l3_<token>',
-      description: 'Bearer opaque access token (format: Bearer l3_<token>)',
-    }),
-  ),
-});
+export { bearerAuthHeadersSchema };
 
-const errorResponseSchema = t.Object({
-  message: t.String(),
-  errors: t.Boolean({ example: true }),
-});
-
-function getClientIp(headers: Record<string, string | undefined>): string {
-  const forwardedFor = headers['x-forwarded-for'];
-  if (forwardedFor) {
-    const first = forwardedFor.split(',')[0]?.trim();
-    if (first) return first;
-  }
-  const realIp = headers['x-real-ip']?.trim();
-  if (realIp) return realIp;
-  return 'unknown';
-}
+const totpErrorResponses = {
+  401: errorResponseSchema,
+  429: errorResponseSchema,
+  503: errorResponseSchema,
+};
 
 export function createAuthController(service: AuthService = authService) {
+  const runTotpProtected = async <T>(
+    headers: Record<string, string | undefined>,
+    set: { headers: Record<string, string | number> },
+    message: string,
+    action: () => Promise<T>,
+  ) => {
+    const ip = getClientIp(headers);
+    const limit = service.rateLimiter.check(ip);
+    if (!limit.allowed) {
+      set.headers['retry-after'] = String(limit.retryAfterSeconds ?? 1);
+      return status(429, {
+        errors: true,
+        message: 'Too many failed TOTP attempts. Please try again later.',
+      });
+    }
+
+    try {
+      const data = await action();
+      service.rateLimiter.reset(ip);
+      return { message, errors: false, data };
+    } catch (error) {
+      if (error instanceof TotpNotConfiguredError) {
+        return status(503, { errors: true, message: error.message });
+      }
+      if (error instanceof InvalidTotpError) {
+        service.rateLimiter.recordFailure(ip);
+        return status(401, { errors: true, message: error.message });
+      }
+      throw error;
+    }
+  };
+
+  const withAuth = async <T>(
+    headers: { authorization?: string },
+    action: (tokenId: string) => Promise<T>,
+  ) => {
+    const token = await service.verifyAccessToken(headers.authorization);
+    if (!token) {
+      return status(401, { errors: true, message: 'Unauthorized' });
+    }
+    return action(token.id);
+  };
+
   return new Elysia({ name: 'auth-controller' })
     .post(
       '/auth/token',
-      async ({ body, headers, set, status }) => {
-        const ip = getClientIp(headers);
-        const limit = service.rateLimiter.check(ip);
-        if (!limit.allowed) {
-          set.headers['retry-after'] = String(limit.retryAfterSeconds ?? 1);
-          return status(429, {
-            errors: true,
-            message: 'Too many failed TOTP attempts. Please try again later.',
-          });
-        }
-
-        try {
-          const data = await service.issueToken(body);
-          service.rateLimiter.reset(ip);
-          return {
-            message: 'Access token created',
-            errors: false,
-            data,
-          };
-        } catch (error) {
-          if (error instanceof TotpNotConfiguredError) {
-            return status(503, {
-              errors: true,
-              message: error.message,
-            });
-          }
-          if (error instanceof InvalidTotpError) {
-            service.rateLimiter.recordFailure(ip);
-            return status(401, {
-              errors: true,
-              message: error.message,
-            });
-          }
-          throw error;
-        }
-      },
+      ({ body, headers, set }) =>
+        runTotpProtected(headers, set, 'Access token created', () => service.issueToken(body)),
       {
         body: CreateTokenRequest,
-        response: {
-          200: t.Object({
-            message: t.String(),
-            errors: t.Boolean({ example: false }),
-            data: CreateTokenResponse,
-          }),
-          401: errorResponseSchema,
-          429: errorResponseSchema,
-          503: errorResponseSchema,
-        },
+        response: { 200: okResponseSchema(CreateTokenResponse), ...totpErrorResponses },
         detail: {
           tags: ['Auth'],
           summary: 'Issue access token via TOTP',
@@ -97,54 +87,13 @@ export function createAuthController(service: AuthService = authService) {
     )
     .post(
       '/auth/tokens/revoke-all',
-      async ({ body, headers, set, status }) => {
-        const ip = getClientIp(headers);
-        const limit = service.rateLimiter.check(ip);
-        if (!limit.allowed) {
-          set.headers['retry-after'] = String(limit.retryAfterSeconds ?? 1);
-          return status(429, {
-            errors: true,
-            message: 'Too many failed TOTP attempts. Please try again later.',
-          });
-        }
-
-        try {
-          const data = await service.revokeAllTokens(body.code);
-          service.rateLimiter.reset(ip);
-          return {
-            message: 'All access tokens revoked',
-            errors: false,
-            data,
-          };
-        } catch (error) {
-          if (error instanceof TotpNotConfiguredError) {
-            return status(503, {
-              errors: true,
-              message: error.message,
-            });
-          }
-          if (error instanceof InvalidTotpError) {
-            service.rateLimiter.recordFailure(ip);
-            return status(401, {
-              errors: true,
-              message: error.message,
-            });
-          }
-          throw error;
-        }
-      },
+      ({ body, headers, set }) =>
+        runTotpProtected(headers, set, 'All access tokens revoked', () =>
+          service.revokeAllTokens(body.code),
+        ),
       {
         body: RevokeAllTokensRequest,
-        response: {
-          200: t.Object({
-            message: t.String(),
-            errors: t.Boolean({ example: false }),
-            data: RevokeAllTokensResponse,
-          }),
-          401: errorResponseSchema,
-          429: errorResponseSchema,
-          503: errorResponseSchema,
-        },
+        response: { 200: okResponseSchema(RevokeAllTokensResponse), ...totpErrorResponses },
         detail: {
           tags: ['Auth'],
           summary: 'Revoke all active access tokens via TOTP',
@@ -154,32 +103,15 @@ export function createAuthController(service: AuthService = authService) {
     )
     .get(
       '/auth/tokens',
-      async ({ headers, status }) => {
-        const currentToken = await service.verifyAccessToken(headers.authorization);
-        if (!currentToken) {
-          return status(401, {
-            errors: true,
-            message: 'Unauthorized',
-          });
-        }
-
-        const data = await service.listActiveTokens(currentToken.id);
-        return {
+      ({ headers }) =>
+        withAuth(headers, async (id) => ({
           message: 'Active tokens retrieved',
           errors: false,
-          data,
-        };
-      },
+          data: await service.listActiveTokens(id),
+        })),
       {
         headers: bearerAuthHeadersSchema,
-        response: {
-          200: t.Object({
-            message: t.String(),
-            errors: t.Boolean({ example: false }),
-            data: t.Array(TokenListItem),
-          }),
-          401: errorResponseSchema,
-        },
+        response: { 200: okResponseSchema(t.Array(TokenListItem)), 401: errorResponseSchema },
         detail: {
           tags: ['Auth'],
           summary: 'List active access tokens',
@@ -189,31 +121,16 @@ export function createAuthController(service: AuthService = authService) {
     )
     .delete(
       '/auth/tokens/:id',
-      async ({ params, headers, status }) => {
-        const currentToken = await service.verifyAccessToken(headers.authorization);
-        if (!currentToken) {
-          return status(401, {
-            errors: true,
-            message: 'Unauthorized',
-          });
-        }
-
-        await service.revokeTokenById(params.id);
-        return {
-          message: 'Token revoked',
-          errors: false,
-        };
-      },
-      {
-        params: t.Object({
-          id: t.String(),
+      ({ params, headers }) =>
+        withAuth(headers, async () => {
+          await service.revokeTokenById(params.id);
+          return { message: 'Token revoked', errors: false };
         }),
+      {
+        params: t.Object({ id: t.String() }),
         headers: bearerAuthHeadersSchema,
         response: {
-          200: t.Object({
-            message: t.String(),
-            errors: t.Boolean({ example: false }),
-          }),
+          200: messageResponseSchema,
           401: errorResponseSchema,
           404: errorResponseSchema,
         },
@@ -226,30 +143,14 @@ export function createAuthController(service: AuthService = authService) {
     )
     .post(
       '/auth/logout',
-      async ({ headers, status }) => {
-        const currentToken = await service.verifyAccessToken(headers.authorization);
-        if (!currentToken) {
-          return status(401, {
-            errors: true,
-            message: 'Unauthorized',
-          });
-        }
-
-        await service.revokeCurrentToken(currentToken.id);
-        return {
-          message: 'Logged out',
-          errors: false,
-        };
-      },
+      ({ headers }) =>
+        withAuth(headers, async (id) => {
+          await service.revokeCurrentToken(id);
+          return { message: 'Logged out', errors: false };
+        }),
       {
         headers: bearerAuthHeadersSchema,
-        response: {
-          200: t.Object({
-            message: t.String(),
-            errors: t.Boolean({ example: false }),
-          }),
-          401: errorResponseSchema,
-        },
+        response: { 200: messageResponseSchema, 401: errorResponseSchema },
         detail: {
           tags: ['Auth'],
           summary: 'Revoke current access token',
@@ -257,28 +158,7 @@ export function createAuthController(service: AuthService = authService) {
         },
       },
     )
-    .onError(({ code, error }) => {
-      const res: WebResponse<unknown> = {
-        errors: true,
-        message: 'Unhandled error',
-      };
-      if (code === 'NOT_FOUND') {
-        res.message = error.message;
-        return res;
-      }
-      if (code === 401) {
-        res.message = String(error.response);
-        return res;
-      }
-      if (code === 'VALIDATION') {
-        res.data = error.all.map((err) => {
-          if (typeof err.summary != 'undefined')
-            return { summary: err.summary, detail: err.schema };
-        });
-        res.message = `${error.code} ERROR`;
-        return res;
-      }
-    });
+    .onError(({ code, error }) => formatErrorResponse(code, error));
 }
 
 export const authController = createAuthController();
