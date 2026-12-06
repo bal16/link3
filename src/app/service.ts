@@ -1,18 +1,44 @@
 import { NotFoundError } from 'elysia';
 import { nanoid } from 'nanoid';
-import { LinkRepo, linkRepo } from '@/repository';
+import { linkRepo } from '@/repository';
 import { CreateLinkRequest, CreateLinkResponse, GetLinkResponse, WebResponse } from '@/model';
 import { BASE_URL } from '../const';
 
+export interface LinkRecord {
+  id: string;
+  source: string;
+  slug: string;
+}
+
+export interface LinkWhereInput {
+  id?: string;
+  slug?: string;
+  OR?: Array<{
+    source?: { contains: string };
+    slug?: { contains: string };
+  }>;
+}
+
+export interface LinkStore {
+  count(args: { where?: LinkWhereInput }): Promise<number>;
+  create(args: { data: { source: string; slug: string } }): Promise<LinkRecord>;
+  findFirst(args: {
+    where: LinkWhereInput;
+    select?: { source: true };
+  }): Promise<{ source: string } | null>;
+  findMany(args: { where?: LinkWhereInput; skip?: number; take?: number }): Promise<LinkRecord[]>;
+  delete(args: { where: { id: string } }): Promise<unknown>;
+}
+
 abstract class Service {
-  protected linkRepo: LinkRepo;
-  constructor(repo: LinkRepo) {
+  protected linkRepo: LinkStore;
+  constructor(repo: LinkStore) {
     this.linkRepo = repo;
   }
 }
 export class LinkService extends Service {
-  constructor() {
-    super(linkRepo);
+  constructor(repo: LinkStore = linkRepo) {
+    super(repo);
   }
 
   async create(data: CreateLinkRequest): Promise<WebResponse<CreateLinkResponse>> {
