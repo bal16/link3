@@ -15,6 +15,7 @@ import {
   RevokeAllTokensResponse,
   TokenListItem,
 } from '@/model';
+import { buildAuthCookie, buildClearAuthCookie } from '../lib/token';
 import { InvalidTotpError, TotpNotConfiguredError } from '../lib/totp';
 
 export { bearerAuthHeadersSchema };
@@ -60,9 +61,11 @@ export function createAuthController(service: AuthService = authService) {
 
   const withAuth = async <T>(
     headers: { authorization?: string },
+    request: Request,
     action: (tokenId: string) => Promise<T>,
   ) => {
-    const token = await service.verifyAccessToken(headers.authorization);
+    const cookieHeader = request.headers.get('cookie') ?? undefined;
+    const token = await service.verifyAccessToken(headers.authorization, cookieHeader);
     if (!token) {
       return status(401, { errors: true, message: 'Unauthorized' });
     }
@@ -73,7 +76,13 @@ export function createAuthController(service: AuthService = authService) {
     .post(
       '/auth/token',
       ({ body, headers, set }) =>
-        runTotpProtected(headers, set, 'Access token created', () => service.issueToken(body)),
+        runTotpProtected(headers, set, 'Access token created', async () => {
+          const data = await service.issueToken(body);
+          set.headers['set-cookie'] = buildAuthCookie(data.accessToken, {
+            expiresAt: data.expiresAt,
+          });
+          return data;
+        }),
       {
         body: CreateTokenRequest,
         response: { 200: okResponseSchema(CreateTokenResponse), ...totpErrorResponses },
@@ -88,9 +97,11 @@ export function createAuthController(service: AuthService = authService) {
     .post(
       '/auth/tokens/revoke-all',
       ({ body, headers, set }) =>
-        runTotpProtected(headers, set, 'All access tokens revoked', () =>
-          service.revokeAllTokens(body.code),
-        ),
+        runTotpProtected(headers, set, 'All access tokens revoked', async () => {
+          const data = await service.revokeAllTokens(body.code);
+          set.headers['set-cookie'] = buildClearAuthCookie();
+          return data;
+        }),
       {
         body: RevokeAllTokensRequest,
         response: { 200: okResponseSchema(RevokeAllTokensResponse), ...totpErrorResponses },
@@ -103,8 +114,8 @@ export function createAuthController(service: AuthService = authService) {
     )
     .get(
       '/auth/tokens',
-      ({ headers }) =>
-        withAuth(headers, async (id) => ({
+      ({ headers, request }) =>
+        withAuth(headers, request, async (id) => ({
           message: 'Active tokens retrieved',
           errors: false,
           data: await service.listActiveTokens(id),
@@ -115,14 +126,14 @@ export function createAuthController(service: AuthService = authService) {
         detail: {
           tags: ['Auth'],
           summary: 'List active access tokens',
-          security: [{ bearerAuth: [] }],
+          security: [{ bearerAuth: [] }, { cookieAuth: [] }],
         },
       },
     )
     .delete(
       '/auth/tokens/:id',
-      ({ params, headers }) =>
-        withAuth(headers, async () => {
+      ({ params, headers, request }) =>
+        withAuth(headers, request, async () => {
           await service.revokeTokenById(params.id);
           return { message: 'Token revoked', errors: false };
         }),
@@ -137,15 +148,16 @@ export function createAuthController(service: AuthService = authService) {
         detail: {
           tags: ['Auth'],
           summary: 'Revoke a specific access token',
-          security: [{ bearerAuth: [] }],
+          security: [{ bearerAuth: [] }, { cookieAuth: [] }],
         },
       },
     )
     .post(
       '/auth/logout',
-      ({ headers }) =>
-        withAuth(headers, async (id) => {
+      ({ headers, request, set }) =>
+        withAuth(headers, request, async (id) => {
           await service.revokeCurrentToken(id);
+          set.headers['set-cookie'] = buildClearAuthCookie();
           return { message: 'Logged out', errors: false };
         }),
       {
@@ -154,7 +166,7 @@ export function createAuthController(service: AuthService = authService) {
         detail: {
           tags: ['Auth'],
           summary: 'Revoke current access token',
-          security: [{ bearerAuth: [] }],
+          security: [{ bearerAuth: [] }, { cookieAuth: [] }],
         },
       },
     )

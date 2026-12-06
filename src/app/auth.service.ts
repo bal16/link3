@@ -12,7 +12,12 @@ import type {
   TokenListItem,
 } from '@/model';
 import { type RateLimiter, createRateLimiter } from '../lib/rate-limiter';
-import { extractBearerToken, generateOpaqueToken, hashAccessToken } from '../lib/token';
+import {
+  extractBearerToken,
+  extractCookieToken,
+  generateOpaqueToken,
+  hashAccessToken,
+} from '../lib/token';
 import { verifyTotpCode } from '../lib/totp';
 
 export const DEFAULT_TTL_SECONDS = 86400; // 24 hours
@@ -48,8 +53,11 @@ export function createAuthService(options: AuthServiceOptions) {
   return {
     rateLimiter,
 
-    async verifyAccessToken(authorization?: string): Promise<AccessTokenRecord | null> {
-      const rawToken = extractBearerToken(authorization);
+    async verifyAccessToken(
+      authorization?: string,
+      cookieHeader?: string,
+    ): Promise<AccessTokenRecord | null> {
+      const rawToken = extractBearerToken(authorization) ?? extractCookieToken(cookieHeader);
       if (!rawToken) return null;
 
       const record = await store.findTokenByHash(hashAccessToken(rawToken));

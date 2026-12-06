@@ -30,8 +30,13 @@ export function createController(deps?: { linkService?: LinkService; authService
   return new Elysia()
     .post(
       '/links',
-      async ({ status, body, headers }) => {
-        if (!(await auth.verifyAccessToken(headers.authorization))) {
+      async ({ status, body, headers, request }) => {
+        if (
+          !(await auth.verifyAccessToken(
+            headers.authorization,
+            request.headers.get('cookie') ?? undefined,
+          ))
+        ) {
           return status(401, { errors: true, message: 'Unauthorized' });
         }
         const res = await links.create(body);
@@ -46,7 +51,7 @@ export function createController(deps?: { linkService?: LinkService; authService
         },
         detail: {
           tags: ['Links'],
-          security: [{ bearerAuth: [] }],
+          security: [{ bearerAuth: [] }, { cookieAuth: [] }],
           description: 'Create a short link',
         },
       },
@@ -67,8 +72,13 @@ export function createController(deps?: { linkService?: LinkService; authService
     })
     .delete(
       '/links/:id',
-      async ({ status, params, headers }) => {
-        if (!(await auth.verifyAccessToken(headers.authorization))) {
+      async ({ status, params, headers, request }) => {
+        if (
+          !(await auth.verifyAccessToken(
+            headers.authorization,
+            request.headers.get('cookie') ?? undefined,
+          ))
+        ) {
           return status(401, { errors: true, message: 'Unauthorized' });
         }
         const res = await links.destroy(params.id);
@@ -84,7 +94,7 @@ export function createController(deps?: { linkService?: LinkService; authService
         },
         detail: {
           tags: ['Links'],
-          security: [{ bearerAuth: [] }],
+          security: [{ bearerAuth: [] }, { cookieAuth: [] }],
         },
       },
     )

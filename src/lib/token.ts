@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 
 export const TOKEN_PREFIX = 'l3_';
+export const AUTH_COOKIE_NAME = 'link3_token';
 
 export function hashAccessToken(rawToken: string): string {
   return createHash('sha256').update(rawToken).digest('hex');
@@ -35,4 +36,55 @@ export function extractBearerToken(authorization?: string): string | null {
   }
 
   return rawToken;
+}
+
+export function extractCookieToken(cookieHeader?: string): string | null {
+  if (!cookieHeader) {
+    return null;
+  }
+
+  for (const part of cookieHeader.split(';')) {
+    const eqIdx = part.indexOf('=');
+    if (eqIdx === -1) continue;
+    const name = part.slice(0, eqIdx).trim();
+    if (name !== AUTH_COOKIE_NAME) continue;
+    const value = part.slice(eqIdx + 1).trim();
+    if (value.startsWith(TOKEN_PREFIX)) {
+      return value;
+    }
+    return null;
+  }
+
+  return null;
+}
+
+export function buildAuthCookie(
+  rawToken: string,
+  options?: { expiresAt?: string | null; secure?: boolean },
+): string {
+  const secure = options?.secure ?? process.env.NODE_ENV === 'production';
+  const parts = [`${AUTH_COOKIE_NAME}=${rawToken}`, 'HttpOnly', 'SameSite=Lax', 'Path=/'];
+  if (options?.expiresAt) {
+    parts.push(`Expires=${new Date(options.expiresAt).toUTCString()}`);
+  }
+  if (secure) {
+    parts.push('Secure');
+  }
+  return parts.join('; ');
+}
+
+export function buildClearAuthCookie(options?: { secure?: boolean }): string {
+  const secure = options?.secure ?? process.env.NODE_ENV === 'production';
+  const parts = [
+    `${AUTH_COOKIE_NAME}=`,
+    'HttpOnly',
+    'SameSite=Lax',
+    'Path=/',
+    'Max-Age=0',
+    'Expires=Thu, 01 Jan 1970 00:00:00 GMT',
+  ];
+  if (secure) {
+    parts.push('Secure');
+  }
+  return parts.join('; ');
 }
