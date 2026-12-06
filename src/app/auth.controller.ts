@@ -7,12 +7,8 @@ import {
   TokenListItem,
   type WebResponse,
 } from '@/model';
-import {
-  type AuthService,
-  InvalidTotpError,
-  TotpNotConfiguredError,
-  authService,
-} from '@/auth.service';
+import { type AuthService, authService } from '@/auth.service';
+import { InvalidTotpError, TotpNotConfiguredError } from '../lib/totp';
 
 export const bearerAuthHeadersSchema = t.Object({
   authorization: t.Optional(
