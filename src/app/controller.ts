@@ -51,8 +51,10 @@ export function createController(deps?: { linkService?: LinkService; authService
         },
         detail: {
           tags: ['Links'],
+          summary: 'Create a short link',
+          description:
+            'Creates a shortened URL with an auto-generated 6-character slug or a collision-safe custom slug.',
           security: [{ bearerAuth: [] }, { cookieAuth: [] }],
-          description: 'Create a short link',
         },
       },
     )
@@ -68,7 +70,12 @@ export function createController(deps?: { linkService?: LinkService; authService
       response: {
         200: listLinksResponseSchema,
       },
-      detail: { tags: ['Links'] },
+      detail: {
+        tags: ['Links'],
+        summary: 'List short links',
+        description:
+          'Returns a paginated list of short links with optional search filtering across source URL and slug.',
+      },
     })
     .delete(
       '/links/:id',
@@ -94,6 +101,8 @@ export function createController(deps?: { linkService?: LinkService; authService
         },
         detail: {
           tags: ['Links'],
+          summary: 'Delete a short link',
+          description: 'Permanently deletes an existing short link by its ID.',
           security: [{ bearerAuth: [] }, { cookieAuth: [] }],
         },
       },
@@ -111,14 +120,16 @@ export function createController(deps?: { linkService?: LinkService; authService
         params: t.Object({ slug: t.String() }),
         detail: {
           tags: ['Links'],
-          description: 'Redirect to source link',
+          summary: 'Redirect to destination URL',
+          description:
+            'Resolves a short link slug and responds with an HTTP 302 redirect to the original source URL.',
           responses: {
             302: {
-              description: 'Redirected',
+              description: 'Redirected to destination URL',
               headers: { location: t.String() },
             },
             404: {
-              description: 'Url Not found',
+              description: 'Link not found',
               content: {
                 'application/json': { schema: errorResponseSchema },
               },

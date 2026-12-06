@@ -22,7 +22,10 @@ export function createApp(deps?: { linkService?: LinkService; authService?: Auth
           servers: [{ url: BASE_URL }],
           tags: [
             { name: 'Auth', description: 'TOTP authentication and revocable access tokens' },
-            { name: 'Links', description: 'Links' },
+            {
+              name: 'Links',
+              description: 'Short link creation, listing, redirection, and deletion',
+            },
           ],
           components: {
             securitySchemes: {
