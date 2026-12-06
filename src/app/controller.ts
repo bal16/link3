@@ -1,13 +1,15 @@
 import { linkService } from '@/service';
+import { authService } from '@/auth.service';
 import { Elysia, NotFoundError, t } from 'elysia';
 import { CreateLinkRequest, CreateLinkResponse, GetLinkResponse, WebResponse } from '@/model';
-import { jwt } from '@elysiajs/jwt';
 
 const authHeadersSchema = t.Object({
-  authorization: t.String({
-    example: 'Bearer <JWT>',
-    description: 'Bearer pattern auth or use Authorization with Bearer schema',
-  }),
+  authorization: t.Optional(
+    t.String({
+      example: 'Bearer l3_<token>',
+      description: 'Bearer pattern auth or use Authorization with Bearer schema',
+    }),
+  ),
 });
 
 const unauthorizedResponseSchema = {
@@ -24,36 +26,11 @@ const unauthorizedResponseSchema = {
   },
 };
 
-/**
- * Verifies a Bearer JWT from an Authorization header.
- */
-async function verifyBearerJwt(
-  authorization: string,
-  jwt: { verify: (token?: string) => Promise<unknown> },
-): Promise<boolean> {
-  const parts = authorization.trim().split(/\s+/);
-  if (parts.length !== 2 || parts[0].toLowerCase() !== 'bearer' || !parts[1]) {
-    return false;
-  }
-  const verified = await jwt.verify(parts[1]);
-  return Boolean(verified);
-}
-
 export const controller = new Elysia()
-  .use(
-    jwt({
-      name: 'jwt',
-      secret: process.env.JWT_SECRET!,
-      exp: '1 year',
-      schema: t.Object({
-        apiKey: t.String(),
-      }),
-    }),
-  )
   .post(
     '/links',
-    async ({ jwt, status, body, headers }) => {
-      if (!(await verifyBearerJwt(headers.authorization, jwt))) {
+    async ({ status, body, headers }) => {
+      if (!(await authService.verifyAccessToken(headers.authorization))) {
         return status(401, {
           errors: true,
           message: 'Unauthorized',
@@ -66,7 +43,7 @@ export const controller = new Elysia()
       headers: authHeadersSchema,
       detail: {
         tags: ['Links'],
-        security: [{ jwt: [] }],
+        security: [{ bearerAuth: [] }],
         responses: {
           200: {
             description: 'Link created',
@@ -151,8 +128,8 @@ export const controller = new Elysia()
   )
   .delete(
     '/links/:id',
-    async ({ jwt, status, params, headers }) => {
-      if (!(await verifyBearerJwt(headers.authorization, jwt))) {
+    async ({ status, params, headers }) => {
+      if (!(await authService.verifyAccessToken(headers.authorization))) {
         return status(401, {
           errors: true,
           message: 'Unauthorized',
@@ -167,7 +144,7 @@ export const controller = new Elysia()
       headers: authHeadersSchema,
       detail: {
         tags: ['Links'],
-        security: [{ jwt: [] }],
+        security: [{ bearerAuth: [] }],
         responses: {
           401: unauthorizedResponseSchema,
           200: {

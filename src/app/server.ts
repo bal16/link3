@@ -1,5 +1,6 @@
 import { Elysia } from 'elysia';
 import { openapi } from '@elysiajs/openapi';
+import { authController } from '@/auth.controller';
 import { controller } from '@/controller';
 import { BASE_URL } from '../const';
 
@@ -14,13 +15,16 @@ const app = new Elysia()
           version: '1.0.0',
         },
         servers: [{ url: BASE_URL }],
-        tags: [{ name: 'Links', description: 'Links' }],
+        tags: [
+          { name: 'Auth', description: 'TOTP authentication and revocable access tokens' },
+          { name: 'Links', description: 'Links' },
+        ],
         components: {
           securitySchemes: {
-            jwt: {
+            bearerAuth: {
               type: 'http',
               scheme: 'bearer',
-              bearerFormat: 'JWT',
+              bearerFormat: 'Opaque Token',
             },
           },
         },
@@ -35,6 +39,7 @@ const app = new Elysia()
       },
     }),
   )
+  .use(authController)
   .use(controller)
   .onError(({ code, error }) => {
     const res = {
