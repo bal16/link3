@@ -14,7 +14,6 @@
     "lint:fix": "oxlint --fix",
     "typecheck": "tsc --noEmit",
     "check": "bun run lint && bun run format:check && bun run typecheck",
-    "test:e2e": "LOG_LEVEL=debug bun test e2e",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:studio": "prisma studio",

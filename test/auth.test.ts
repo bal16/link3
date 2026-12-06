@@ -3,14 +3,12 @@ import * as OTPAuth from 'otpauth';
 import { createAuthController } from '@/auth.controller';
 import {
   type AccessTokenRecord,
-  AuthService,
   type AuthStore,
   type AuthTransaction,
   type CreateAccessTokenInput,
-  DEFAULT_TTL_SECONDS,
-  TOKEN_PREFIX,
-  hashAccessToken,
-} from '@/auth.service';
+} from '@/auth.repository';
+import { type AuthService, DEFAULT_TTL_SECONDS, createAuthService } from '@/auth.service';
+import { TOKEN_PREFIX, hashAccessToken } from '../src/lib/token';
 
 const TEST_TOTP_SECRET = 'JBSWY3DPEHPK3PXP';
 const BASE_TIME_MS = 1_700_000_010_000; // aligned inside a 30s TOTP window
@@ -159,7 +157,7 @@ function createHarness(initialSecret: string | undefined = TEST_TOTP_SECRET): Te
   let currentNowMs = BASE_TIME_MS;
   let secret: string | undefined = initialSecret;
   const store = new InMemoryAuthStore(() => currentNowMs);
-  const service = new AuthService({
+  const service = createAuthService({
     store,
     getTotpSecret: () => secret,
     now: () => currentNowMs,
