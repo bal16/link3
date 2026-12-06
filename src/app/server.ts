@@ -6,6 +6,7 @@ import { createController } from '@/controller';
 import { formatErrorResponse } from '@/http';
 import { type LinkService } from '@/service';
 import { BASE_URL } from '../const';
+import { AUTH_COOKIE_NAME } from '../lib/token';
 
 export function createApp(deps?: { linkService?: LinkService; authService?: AuthService }) {
   return new Elysia()
@@ -30,6 +31,11 @@ export function createApp(deps?: { linkService?: LinkService; authService?: Auth
                 scheme: 'bearer',
                 bearerFormat: 'Opaque Token',
               },
+              cookieAuth: {
+                type: 'apiKey',
+                in: 'cookie',
+                name: AUTH_COOKIE_NAME,
+              },
             },
           },
         },
@@ -39,7 +45,8 @@ export function createApp(deps?: { linkService?: LinkService; authService?: Auth
             targetKey: 'js',
             clientKey: 'axios',
           },
-          layout: 'classic',
+          layout: 'modern',
+          persistAuth: true,
         },
       }),
     )
