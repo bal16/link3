@@ -8,7 +8,7 @@ import {
   type CreateAccessTokenInput,
 } from '@/auth.repository';
 import { type AuthService, DEFAULT_TTL_SECONDS, createAuthService } from '@/auth.service';
-import { TOKEN_PREFIX, hashAccessToken } from '../src/lib/token';
+import { AUTH_COOKIE_NAME, TOKEN_PREFIX, hashAccessToken } from '../src/lib/token';
 
 const TEST_TOTP_SECRET = 'JBSWY3DPEHPK3PXP';
 const BASE_TIME_MS = 1_700_000_010_000; // aligned inside a 30s TOTP window
@@ -651,6 +651,137 @@ describe('Auth (TOTP + revocable opaque access tokens)', () => {
         headers: { authorization: `Bearer ${token2.accessToken}` },
       });
       expect(check2.status).toBe(401);
+    });
+  });
+
+  describe('HttpOnly cookie + Bearer hybrid auth', () => {
+    it('POST /auth/token sets HttpOnly Set-Cookie with Expires when TTL is set and omits Expires when ttlSeconds is null', async () => {
+      const code1 = generateTotpCode(h.nowMs);
+      const resWithTtl = await h.request('/auth/token', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ code: code1, ttlSeconds: 3600 }),
+      });
+
+      expect(resWithTtl.status).toBe(200);
+      const json1 = (await resWithTtl.json()) as {
+        data: { accessToken: string; expiresAt: string | null };
+      };
+      const setCookie1 = resWithTtl.headers.get('set-cookie');
+      expect(setCookie1).not.toBeNull();
+      expect(setCookie1).toContain(`${AUTH_COOKIE_NAME}=${json1.data.accessToken}`);
+      expect(setCookie1).toContain('HttpOnly');
+      expect(setCookie1).toContain('SameSite=Lax');
+      expect(setCookie1).toContain('Path=/');
+      expect(setCookie1).toContain(`Expires=${new Date(json1.data.expiresAt!).toUTCString()}`);
+
+      h.advanceMs(30_000);
+      const code2 = generateTotpCode(h.nowMs);
+      const resNoTtl = await h.request('/auth/token', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ code: code2, ttlSeconds: null }),
+      });
+
+      expect(resNoTtl.status).toBe(200);
+      const json2 = (await resNoTtl.json()) as {
+        data: { accessToken: string; expiresAt: string | null };
+      };
+      const setCookie2 = resNoTtl.headers.get('set-cookie');
+      expect(setCookie2).not.toBeNull();
+      expect(setCookie2).toContain(`${AUTH_COOKIE_NAME}=${json2.data.accessToken}`);
+      expect(setCookie2).toContain('HttpOnly');
+      expect(setCookie2).toContain('SameSite=Lax');
+      expect(setCookie2).toContain('Path=/');
+      expect(setCookie2).not.toContain('Expires=');
+    });
+
+    it('authenticates GET /auth/tokens and POST /auth/logout with Cookie only and clears cookie on logout', async () => {
+      const issued = await h.issueToken({ label: 'Cookie session' });
+
+      const listRes = await h.request('/auth/tokens', {
+        headers: { cookie: `other=value; ${AUTH_COOKIE_NAME}=${issued.accessToken}` },
+      });
+      expect(listRes.status).toBe(200);
+      const listJson = (await listRes.json()) as {
+        data: Array<{ id: string; isCurrent: boolean }>;
+      };
+      expect(listJson.data).toHaveLength(1);
+      expect(listJson.data[0]?.id).toBe(issued.id);
+      expect(listJson.data[0]?.isCurrent).toBe(true);
+
+      const logoutRes = await h.request('/auth/logout', {
+        method: 'POST',
+        headers: { cookie: `${AUTH_COOKIE_NAME}=${issued.accessToken}` },
+      });
+      expect(logoutRes.status).toBe(200);
+      const clearCookie = logoutRes.headers.get('set-cookie');
+      expect(clearCookie).not.toBeNull();
+      expect(clearCookie).toContain(`${AUTH_COOKIE_NAME}=;`);
+      expect(clearCookie).toContain('HttpOnly');
+      expect(clearCookie).toContain('SameSite=Lax');
+      expect(clearCookie).toContain('Path=/');
+      expect(clearCookie).toContain('Max-Age=0');
+      expect(clearCookie).toContain('Expires=Thu, 01 Jan 1970 00:00:00 GMT');
+
+      const afterLogout = await h.request('/auth/tokens', {
+        headers: { cookie: `${AUTH_COOKIE_NAME}=${issued.accessToken}` },
+      });
+      expect(afterLogout.status).toBe(401);
+    });
+
+    it('POST /auth/tokens/revoke-all clears auth cookie via Set-Cookie with Max-Age=0', async () => {
+      await h.issueToken({ label: 'Active' });
+      h.advanceMs(30_000);
+      const code = generateTotpCode(h.nowMs);
+
+      const revokeRes = await h.request('/auth/tokens/revoke-all', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ code }),
+      });
+
+      expect(revokeRes.status).toBe(200);
+      const clearCookie = revokeRes.headers.get('set-cookie');
+      expect(clearCookie).not.toBeNull();
+      expect(clearCookie).toContain(`${AUTH_COOKIE_NAME}=;`);
+      expect(clearCookie).toContain('Max-Age=0');
+      expect(clearCookie).toContain('Expires=Thu, 01 Jan 1970 00:00:00 GMT');
+    });
+
+    it('fails fast without querying store when cookie lacks l3_ prefix', async () => {
+      expect(
+        await h.service.verifyAccessToken(undefined, `${AUTH_COOKIE_NAME}=not_prefixed`),
+      ).toBeNull();
+      expect(await h.service.verifyAccessToken(undefined, 'other_cookie=l3_ignored')).toBeNull();
+
+      const res = await h.request('/auth/tokens', {
+        headers: { cookie: `${AUTH_COOKIE_NAME}=invalid_prefix_value` },
+      });
+      expect(res.status).toBe(401);
+      expect(h.store.findTokenByHashCalls).toBe(0);
+    });
+
+    it('gives Authorization Bearer precedence over Cookie when both are provided', async () => {
+      const bearerToken = await h.issueToken({ label: 'Bearer token' });
+      h.advanceMs(30_000);
+      const cookieToken = await h.issueToken({ label: 'Cookie token' });
+
+      const res = await h.request('/auth/tokens', {
+        headers: {
+          authorization: `Bearer ${bearerToken.accessToken}`,
+          cookie: `${AUTH_COOKIE_NAME}=${cookieToken.accessToken}`,
+        },
+      });
+      expect(res.status).toBe(200);
+      const json = (await res.json()) as {
+        data: Array<{ id: string; isCurrent: boolean }>;
+      };
+
+      const bearerItem = json.data.find((item) => item.id === bearerToken.id);
+      const cookieItem = json.data.find((item) => item.id === cookieToken.id);
+      expect(bearerItem?.isCurrent).toBe(true);
+      expect(cookieItem?.isCurrent).toBe(false);
     });
   });
 });

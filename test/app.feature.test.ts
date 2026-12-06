@@ -3,6 +3,7 @@ import { type AuthService, createAuthService } from '@/auth.service';
 import { createApp } from '@/server';
 import { LinkService } from '@/service';
 import { BASE_URL } from '../src/const';
+import { AUTH_COOKIE_NAME } from '../src/lib/token';
 import {
   BASE_TIME_MS,
   InMemoryAuthStore,
@@ -94,7 +95,10 @@ describe('Link3 HTTP App (feature)', () => {
 
       const spec = (await specRes.json()) as {
         components?: {
-          securitySchemes?: Record<string, { type: string; scheme: string }>;
+          securitySchemes?: Record<
+            string,
+            { type: string; scheme?: string; in?: string; name?: string }
+          >;
         };
         paths?: Record<string, unknown>;
       };
@@ -102,6 +106,11 @@ describe('Link3 HTTP App (feature)', () => {
       expect(spec.components?.securitySchemes?.bearerAuth).toMatchObject({
         type: 'http',
         scheme: 'bearer',
+      });
+      expect(spec.components?.securitySchemes?.cookieAuth).toMatchObject({
+        type: 'apiKey',
+        in: 'cookie',
+        name: AUTH_COOKIE_NAME,
       });
       expect(spec.paths).toBeDefined();
       const paths = Object.keys(spec.paths ?? {});
@@ -351,6 +360,38 @@ describe('Link3 HTTP App (feature)', () => {
         headers: { authorization: `Bearer ${accessToken}` },
       });
       expect(delRes.status).toBe(401);
+    });
+
+    it('authenticates POST /links and DELETE /links/:id using Cookie only (no Authorization header)', async () => {
+      const { accessToken } = await h.issueToken('cookie-links');
+      const cookie = `${AUTH_COOKIE_NAME}=${accessToken}`;
+
+      const createRes = await h.request('/links', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          cookie,
+        },
+        body: JSON.stringify({
+          source: 'https://example.com/cookie-created',
+          slug: 'cookie-slug',
+        }),
+      });
+      expect(createRes.status).toBe(200);
+      const created = (await createRes.json()) as {
+        errors: boolean;
+        data: { id: string; slug: string };
+      };
+      expect(created.errors).toBe(false);
+      expect(created.data.slug).toBe('cookie-slug');
+
+      const deleteRes = await h.request(`/links/${created.data.id}`, {
+        method: 'DELETE',
+        headers: { cookie },
+      });
+      expect(deleteRes.status).toBe(200);
+      const deleteJson = (await deleteRes.json()) as { errors: boolean };
+      expect(deleteJson.errors).toBe(false);
     });
   });
 });
